@@ -20,10 +20,11 @@
   };
   read(); addEventListener('scroll', read, { passive: true }); addEventListener('resize', read);
 
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const plain = () => root.classList.remove('wait');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return plain();
   const canvas = document.getElementById('dots');
   const gl = canvas.getContext('webgl', { alpha: true, antialias: false, premultipliedAlpha: true });
-  if (!gl || gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) < 2) return;
+  if (!gl || gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) < 2) return plain();
 
   const vert = `
     attribute vec2 a_at; attribute vec3 a_seed;
@@ -76,7 +77,7 @@
   const make = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
   const prog = gl.createProgram();
   gl.attachShader(prog, make(gl.VERTEX_SHADER, vert)); gl.attachShader(prog, make(gl.FRAGMENT_SHADER, frag)); gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return plain();
   gl.useProgram(prog);
   const u = {}; ['ta', 'tb', 'a', 'b', 'size', 'grid', 'mouse', 'dot', 't', 'time', 'dpr', 'fade', 'push'].forEach((k) => { u[k] = gl.getUniformLocation(prog, 'u_' + k); });
 
@@ -163,7 +164,7 @@
   };
   const ask = () => { if (!running) { running = true; requestAnimationFrame(frame); } };
   size();
-  load(slots[0]).then(() => { intro = performance.now(); root.classList.add('gl'); ask(); }).catch(() => {});
+  load(slots[0]).then(() => { intro = performance.now(); root.classList.add('gl'); plain(); ask(); }).catch(plain);
   load(slots[1]).catch(() => {});
   addEventListener('scroll', ask, { passive: true });
   addEventListener('resize', () => { size(); ask(); });
@@ -172,5 +173,5 @@
   const away = () => { aimed = null; };
   root.addEventListener('pointerleave', away); addEventListener('blur', away);
   ['pointerup', 'pointercancel'].forEach((k) => addEventListener(k, (e) => { if (e.pointerType !== 'mouse') away(); }));
-  canvas.addEventListener('webglcontextlost', () => root.classList.remove('gl'));
+  canvas.addEventListener('webglcontextlost', () => { root.classList.remove('gl'); plain(); });
 })();
