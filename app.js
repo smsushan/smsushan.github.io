@@ -30,7 +30,7 @@
     uniform sampler2D u_ta, u_tb;
     uniform vec4 u_a, u_b;
     uniform vec2 u_size, u_grid, u_mouse, u_dot;
-    uniform float u_t, u_time, u_dpr;
+    uniform float u_t, u_time, u_dpr, u_push;
     varying vec4 v_color; varying float v_square;
     float ease(float x) { return x * x * (3.0 - 2.0 * x); }
     void main() {
@@ -52,7 +52,7 @@
       p += look * (lum - 0.35) * 12.0 * lift;
       p += vec2(sin(u_time * 0.9 + a_at.y * 9.0), cos(u_time * 0.8 + a_at.x * 9.0)) * 1.1 * lift;
       vec2 away = p - u_mouse; float far = length(away), reach = wide * 0.13;
-      p += away / max(far, 1.0) * pow(max(0.0, 1.0 - far / reach), 2.0) * reach * 0.55 * max(isDot, air);
+      p += away / max(far, 1.0) * pow(max(0.0, 1.0 - far / reach), 2.0) * reach * (0.04 + 0.34 * a_seed.z * a_seed.z) * u_push * max(isDot, air);
       float depth = 1.0 + air * (a_seed.z - 0.35) * 1.1;
       float rest = mix(da, db, t);
       float s = mix(rest * 1.08, rest * (0.62 + 0.34 * lum), isDot);
@@ -78,7 +78,7 @@
   gl.attachShader(prog, make(gl.VERTEX_SHADER, vert)); gl.attachShader(prog, make(gl.FRAGMENT_SHADER, frag)); gl.linkProgram(prog);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
   gl.useProgram(prog);
-  const u = {}; ['ta', 'tb', 'a', 'b', 'size', 'grid', 'mouse', 'dot', 't', 'time', 'dpr', 'fade'].forEach((k) => { u[k] = gl.getUniformLocation(prog, 'u_' + k); });
+  const u = {}; ['ta', 'tb', 'a', 'b', 'size', 'grid', 'mouse', 'dot', 't', 'time', 'dpr', 'fade', 'push'].forEach((k) => { u[k] = gl.getUniformLocation(prog, 'u_' + k); });
 
   const small = innerWidth < 860, GX = small ? 200 : 316, GY = small ? 126 : 200, N = GX * GY;
   const data = new Float32Array(N * 5);
@@ -118,7 +118,7 @@
     upload(s); ask();
   };
 
-  let W = 0, H = 0, D = 1, running = false, mouse = [-9999, -9999], aimed = [-9999, -9999], intro = performance.now();
+  let W = 0, H = 0, D = 1, running = false, mouse = [0, 0], aimed = null, push = 0, intro = performance.now();
   const size = () => {
     D = Math.min(devicePixelRatio || 1, 1.6); W = root.clientWidth; H = innerHeight;
     canvas.style.width = W + 'px'; canvas.width = Math.round(W * D); canvas.height = Math.round(H * D); gl.viewport(0, 0, canvas.width, canvas.height);
@@ -141,18 +141,21 @@
     const still = (t === 0 && !A.dot) || (t === 1 && !B.dot);
     if (A.tex && B.tex && !still) {
       if (!A.since) A.since = now;
-      if (aimed[0] < -999) mouse = aimed.slice(); else if (mouse[0] < -999) mouse = aimed.slice();
-      mouse[0] += (aimed[0] - mouse[0]) * 0.12; mouse[1] += (aimed[1] - mouse[1]) * 0.12;
+      const rest = [W * 0.5, H * 0.4];
+      if (aimed && push < 0.01) mouse = aimed.slice();
+      push += ((aimed ? 1 : 0) - push) * 0.1;
+      const to = aimed || (push < 0.01 ? rest : mouse);
+      mouse[0] += (to[0] - mouse[0]) * 0.12; mouse[1] += (to[1] - mouse[1]) * 0.12;
       const rect = (r, s) => { const w = s.el.dataset.dots ? r.height * GX / GY : r.width; return [r.left + (r.width - w) / 2, r.top, w, r.height]; };
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, A.tex); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, B.tex); gl.activeTexture(gl.TEXTURE0);
       gl.uniform1i(u.ta, 0); gl.uniform1i(u.tb, 1);
       gl.uniform4fv(u.a, rect(box[i], A)); gl.uniform4fv(u.b, rect(box[i + 1], B));
-      gl.uniform2f(u.size, W, H); gl.uniform2f(u.grid, GX, GY); gl.uniform2f(u.mouse, ...(mouse[0] < -999 ? [W * 0.5, H * 0.4] : mouse)); gl.uniform2f(u.dot, A.dot, B.dot);
+      gl.uniform2f(u.size, W, H); gl.uniform2f(u.grid, GX, GY); gl.uniform2f(u.mouse, ...mouse); gl.uniform2f(u.dot, A.dot, B.dot);
       let run = t;
       const born = Math.min(1, (now - intro) / 1500);
       if (i === 0 && t < 0.02 && born < 1) run = 0.55 * (1 - born) ** 2;
       if (B.el.dataset.word) run = Math.min(run, 0.86 + 0.1 * Math.sin(now / 1400));
-      gl.uniform1f(u.t, run); gl.uniform1f(u.time, now / 1000); gl.uniform1f(u.dpr, D); gl.uniform1f(u.fade, i === 0 ? Math.min(1, born * 2) : 1);
+      gl.uniform1f(u.t, run); gl.uniform1f(u.time, now / 1000); gl.uniform1f(u.dpr, D); gl.uniform1f(u.push, push); gl.uniform1f(u.fade, i === 0 ? Math.min(1, born * 2) : 1);
       gl.drawArrays(gl.POINTS, 0, N);
     }
     const seen = box[i].bottom > -H * 0.2 && box[i].top < H * 1.2 || box[i + 1].bottom > -H * 0.2 && box[i + 1].top < H * 1.2 || (t > 0 && t < 1);
@@ -166,6 +169,8 @@
   addEventListener('resize', () => { size(); ask(); });
   document.addEventListener('visibilitychange', ask);
   addEventListener('pointermove', (e) => { aimed = [e.clientX, e.clientY]; }, { passive: true });
-  document.addEventListener('pointerleave', () => { aimed = [-9999, -9999]; });
+  const away = () => { aimed = null; };
+  root.addEventListener('pointerleave', away); addEventListener('blur', away);
+  ['pointerup', 'pointercancel'].forEach((k) => addEventListener(k, (e) => { if (e.pointerType !== 'mouse') away(); }));
   canvas.addEventListener('webglcontextlost', () => root.classList.remove('gl'));
 })();
